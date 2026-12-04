@@ -101,7 +101,7 @@ button:focus-visible, select:focus-visible, .download:focus-visible, .choice:foc
       <fieldset id="reference"><legend>Earlier mix and originals</legend><div id="originals"></div></fieldset>
     </div>
   </div>
-  <audio id="audio" playsinline preload="metadata"></audio>
+  <audio id="audio" playsinline preload="auto"></audio>
   <noscript><a href="excerpt/room.mp3">Play the Room dialogue excerpt</a></noscript>
 </main>
 <script>
@@ -212,6 +212,7 @@ function restorePosition(event) {
       if (performance.now() >= state.deadline) {
         restore = null;
         ready = true;
+        if (Math.abs(active.currentTime - position) > 1) byId("error").textContent = "The seek timed out. Use the waveform to return to " + stamp(clip.start + position) + ".";
         position = active.currentTime;
         display();
         return;

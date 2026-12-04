@@ -151,6 +151,7 @@ function holdPosition(state) {
     if (performance.now() > state.deadline) {
       loading = null;
       showPosition(player.currentTime);
+      if (Math.abs(player.currentTime - state.time) > 1) el("status").textContent = "The seek timed out. Use the playback bar to return to " + stamp(state.time) + ".";
       return;
     }
     applyPending();
