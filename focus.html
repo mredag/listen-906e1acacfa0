@@ -191,14 +191,25 @@ function seek(time, manual = false) {
   display();
 }
 
-function play() {
+function play(checkStartup = true) {
   const version = revision;
+  const start = position;
   active.play().catch(error => {
     if (revision !== version || error.name === "AbortError") return;
     playing = false;
     syncPlay();
     byId("error").textContent = "Press Play to continue, or use Save to open the audio.";
   });
+  if (!checkStartup || location.protocol === "file:") return;
+  // A mobile browser can retain an incomplete range from a previously
+  // canceled stream. Reopen it once if playback remains stuck on that frame.
+  const check = () => {
+    if (version !== revision || !playing || active.paused || active.error) return;
+    if (ready && !active.seeking && active.readyState < 3 && Math.abs(active.currentTime - start) < .06) {
+      loadTrack(true);
+    }
+  };
+  setTimeout(check, 5000);
 }
 
 function restorePosition(event) {
@@ -273,17 +284,19 @@ active.addEventListener("error", () => {
   byId("error").textContent = "This audio could not load. Use Save to open it in an audio player.";
 });
 
-function loadTrack() {
+function loadTrack(recover = false) {
   revision++;
   ready = false;
   restore = {lastAttempt: -Infinity, settledAt: 0};
   const track = clip.tracks[method.id];
   const url = "excerpt/" + method.id + (method.id === "raw" ? ".wav" : ".mp3");
-  expectedUrl = new URL(url, document.baseURI).href;
-  active.src = url;
+  const streamUrl = new URL(url, document.baseURI);
+  if (recover) streamUrl.searchParams.set("retry", String(Date.now()));
+  expectedUrl = streamUrl.href;
+  active.src = streamUrl.href;
   active.load();
   // Trigger play within the mix-selection gesture for mobile browsers.
-  if (playing) play();
+  if (playing) play(!recover);
   const save = byId("save");
   save.href = url;
   save.download = track.name;
