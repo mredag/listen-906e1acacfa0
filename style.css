@@ -1,0 +1,54 @@
+:root{font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color:#25332b;background:#f7f6ef;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0}
+main{width:min(100%,64rem);margin:0 auto;padding:clamp(1.05rem,4.8vw,3.4rem)}
+header{padding:.7rem 0 1.6rem}
+h1,h2,p{margin:0}
+h1{font-family:"Instrument Serif",Georgia,serif;font-size:clamp(2.25rem,7.5vw,4.45rem);font-weight:500;letter-spacing:-.055em;line-height:1.02;margin:.5rem 0 .65rem}
+header>p:last-child,.chapters>p{color:#526152;line-height:1.5;max-width:42rem}
+.date, #current-clip, #clock, .clip-time{font-family:"IBM Plex Mono",Consolas,monospace}
+.date{font-size:.79rem;display:flex;align-items:center;gap:.65rem;color:#445c4e}
+.date span{color:#859589}
+.layout{display:grid;grid-template-columns:1fr;gap:1.5rem}
+.play-column{min-width:0;align-self:start}
+.player{border-radius:1rem;background:#214338;color:#f6f8ee;padding:clamp(1rem,3vw,1.6rem)}
+.player-heading{display:flex;align-items:center;justify-content:space-between;gap:.35rem}
+#current-clip{color:#c1d6c6;font-size:.8rem;margin:0 0 .35rem}
+#active-mix{font-size:clamp(1.25rem,3vw,1.7rem);line-height:1.14;letter-spacing:-.035em}
+#clock{color:#dce8d9;font-size:1.12rem;white-space:nowrap}
+audio{width:100%;display:block;margin:1.15rem 0 .75rem;color-scheme:light}
+button,select{font:inherit;cursor:pointer}
+.transport,.excerpt{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem}
+.transport button,.transport select,.excerpt button{border:1px solid #8ba795;background:transparent;color:inherit;border-radius:.57rem;padding:.5rem .72rem;min-height:2.75rem}
+.transport label{display:inline-flex;align-items:center;gap:.4rem;font-size:.9rem}
+.transport select{background-color:#214338}
+.transport select option{background-color:#fff;color:#25332b}
+.transport button[aria-pressed=true]{background:#e1eddb;color:#1e4035}
+#download{display:inline-block;margin-top:.85rem;line-height:1.7;color:#e0f1db}
+#status{font-size:.86rem;color:#edebcd;line-height:1.35}
+#status:not(:empty){padding-top:.7rem}
+.excerpt{justify-content:space-between;padding:.85rem .1rem 0;column-gap:.5rem}
+.excerpt button{border-color:#a7b3a4;color:#2e473b}
+a{color:#28543f;text-underline-offset:.2em;text-decoration-thickness:1px}
+.excerpt a{font-size:.9rem;line-height:2.75rem}
+.mixes h2,.chapters h2{font-size:1.35rem;letter-spacing:-.035em}
+fieldset{border:0;padding:0;margin:1rem 0 0;min-width:0}
+legend{padding:0;color:#46584b;font-size:.88rem;font-weight:650;margin-bottom:.45rem}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.42rem}
+.choice{cursor:pointer;border:1px solid #c5cfc0;border-radius:.6rem;background:#fffef8;display:flex;align-items:center;gap:.52rem;padding:.58rem .6rem;min-height:2.85rem;font-size:.92rem;line-height:1.25}
+.choice:has(:checked){background:#dfebdd;border-color:#648970}
+.choice input{accent-color:#28573e;margin:0;flex-shrink:0}
+.chapters{margin-top:2rem;padding-top:1.35rem;border-top:1px solid #bdcbbd}
+.chapters>p{font-size:.92rem;margin:.4rem 0 .85rem}
+ol{padding:0;list-style:none;margin:0}
+.chapter{width:100%;display:grid;grid-template-columns:3.85rem minmax(0,1fr) auto;gap:.55rem;align-items:center;text-align:left;color:inherit;border:1px solid transparent;border-top-color:#d0d8cb;background:transparent;padding:.68rem .48rem;min-height:3.4rem}
+.chapter[aria-current=true]{background:#e5eddf;border:1px solid #a3b59e;border-radius:.65rem}
+.clip-time{font-weight:650;font-size:.92rem;color:#315342}
+.clip-names{display:grid;gap:.12rem;overflow-wrap:anywhere}
+.clip-names strong{font-size:.98rem}
+.clip-names small,.camera{color:#516153;font-size:.79rem}
+.camera{white-space:nowrap}
+button:focus-visible,select:focus-visible,a:focus-visible,.choice:focus-within{outline:3px solid #b67924;outline-offset:2px}
+@media (min-width:48rem){.layout{grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:2.35rem}.play-column{position:sticky;top:1.4rem}.chapters{margin-top:2.3rem}}
+@media (max-width:32rem){.camera{display:none}.chapter{grid-template-columns:3.2rem minmax(0,1fr)}}
+@media (max-width:21rem){.choices{grid-template-columns:1fr}}

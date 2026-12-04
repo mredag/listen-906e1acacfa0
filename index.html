@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#214338">
+  <title>Dialogue recordings · 3 December 2026</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="date"><time datetime="2026-12-03">3 December 2026</time><span aria-hidden="true">/</span>25 min</p>
+      <h1>Dialogue recordings</h1>
+      <p>Play the full recording and switch mixes at the same moment.</p>
+    </header>
+    <div class="layout">
+      <div class="play-column">
+        <section class="player" aria-label="Recording player">
+          <div class="player-heading">
+            <div><p id="current-clip">1-today.mp4</p><h2 id="active-mix">Room dialogue</h2></div>
+            <output id="clock" aria-live="off" aria-label="Position in recording">0:00</output>
+          </div>
+          <audio id="audio" controls playsinline preload="metadata" aria-label="Full dialogue recording" src="audio/room.mp3">Your browser cannot play the audio here. Use the download link below.</audio>
+          <div class="transport">
+            <button id="loop" type="button" aria-pressed="false">Loop 5 seconds</button>
+            <label for="speed">Speed
+              <select id="speed">
+                <option value="0.75">0.75×</option>
+                <option value="0.9">0.9×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1.25×</option>
+              </select>
+            </label>
+          </div>
+          <p id="status" role="status" aria-live="polite"></p>
+          <a id="download" href="audio/room.mp3" download="Room dialogue.mp3">Download this MP3</a>
+        </section>
+        <div class="excerpt">
+          <button id="focus-jump" type="button">Jump to 13:07</button>
+          <a href="focus.html">Compare just 13:07–14:15 <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <section class="mixes" aria-labelledby="mix-title">
+        <h2 id="mix-title">Choose a mix</h2>
+        <fieldset><legend>Dialogue treatments</legend><div id="treatments" class="choices"></div></fieldset>
+        <fieldset><legend>Earlier mixes and originals</legend><div id="references" class="choices"></div></fieldset>
+      </section>
+    </div>
+    <section class="chapters" aria-labelledby="chapter-title">
+      <h2 id="chapter-title">Recording order</h2>
+      <p>The two filename sets contain identical recordings. Each row jumps to that clip in camera order.</p>
+      <ol id="chapters"></ol>
+    </section>
+    <noscript>Enable JavaScript to switch mixes and jump between clips. You can play the Room dialogue version above.</noscript>
+  </main>
+</body>
+</html>
