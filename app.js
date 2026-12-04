@@ -28,6 +28,8 @@ let playbackSpeed = 1;
 let loopStart = null;
 let currentChapter = -1;
 let loading = null;
+let sourceRevision = 0;
+let triedPlaybackRecovery = false;
 
 function stamp(time) {
   const seconds = Math.floor(time);
@@ -65,24 +67,24 @@ function setLoop(start) {
 function seek(time, resetLoop = true) {
   const target = Math.max(0, Math.min(time, recordingLength));
   if (resetLoop) setLoop(null);
-  if (loading) {
-    loading.time = target;
-    loading.settledAt = 0;
-    loading.lastAttempt = 0;
-    applyPending();
-  } else if (player.readyState >= HTMLMediaElement.HAVE_METADATA) {
-    player.currentTime = target;
-  }
+  const currentUrl = loading?.url || player.currentSrc || player.src;
+  const resume = loading?.resume || !player.paused;
+  holdPosition({time: target, url: currentUrl, resume});
+  applyPending();
   showPosition(target);
 }
 
-function selectMix(mix) {
+function selectMix(mix, recover = false) {
   const file = trackFile(mix);
+  const stream = new URL(file, document.baseURI);
+  if (recover) stream.searchParams.set("retry", String(Date.now()));
   const state = {
     time: position(),
-    resume: loading ? (loading.resume || !player.paused) : !player.paused && !player.ended,
-    url: new URL(file, document.baseURI).href,
+    resume: recover || (loading ? (loading.resume || !player.paused) : !player.paused && !player.ended),
+    url: stream.href,
   };
+  sourceRevision++;
+  triedPlaybackRecovery = recover;
   activeMix = mix;
   holdPosition(state);
   el("active-mix").textContent = tracks[mix];
@@ -92,7 +94,7 @@ function selectMix(mix) {
   download.download = tracks[mix] + "." + extension;
   download.textContent = "Download this " + extension.toUpperCase();
   if (loopStart === null) el("status").textContent = "";
-  player.src = file;
+  player.src = stream.href;
   player.load();
   if (state.resume) {
     // Keep play() inside the switch gesture on mobile. The metadata handler
@@ -193,9 +195,22 @@ for (const name of ["loadedmetadata", "loadeddata", "seeked", "canplay", "progre
   player.addEventListener(name, applyPending);
 }
 player.addEventListener("seeking", () => {
-  if (loading?.nativeControl && !loading.requestedSeek) loading = null;
+  if ((loading?.nativeControl || loading?.settledAt) && !loading.requestedSeek) loading = null;
   if (loading || loopStart === null) return;
   if (player.currentTime < loopStart - .02 || player.currentTime >= loopStart + loopLength) setLoop(null);
+});
+player.addEventListener("play", () => {
+  if (triedPlaybackRecovery || location.protocol === "file:") return;
+  const revision = sourceRevision;
+  const start = position();
+  // WebKit can stall at the first frame of a canceled range transfer. Retry
+  // only this source, once, if a play request produces no audible progress.
+  setTimeout(() => {
+    if (revision !== sourceRevision || triedPlaybackRecovery || player.paused || player.error) return;
+    if (player.readyState < HTMLMediaElement.HAVE_FUTURE_DATA && Math.abs(position() - start) < .06) {
+      selectMix(activeMix, true);
+    }
+  }, 5000);
 });
 for (const name of ["pointerdown", "keydown"]) {
   player.addEventListener(name, () => { if (loading) loading.nativeControl = true; });
