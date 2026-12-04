@@ -115,6 +115,7 @@ const ctx = canvas.getContext("2d");
 const active = byId("audio");
 let revision = 0;
 let expectedUrl = "";
+let restore = null;
 let method = versions[0];
 let position = 0;
 let playing = false;
@@ -181,6 +182,10 @@ function setLoop(start) {
 
 function seek(time, manual = false) {
   position = Math.max(0, Math.min(clip.duration, time));
+  if (restore) {
+    restore.settledAt = 0;
+    restore.lastAttempt = -Infinity;
+  }
   if (manual && loopStart !== null && (position < loopStart || position >= loopStart + loopLength)) setLoop(null);
   if (ready) active.currentTime = Math.min(position, active.duration);
   display();
@@ -196,12 +201,48 @@ function play() {
   });
 }
 
-active.addEventListener("loadedmetadata", () => {
-  if (active.currentSrc !== expectedUrl) return;
-  ready = true;
-  seek(position);
-  active.playbackRate = Number(byId("rate").value);
-});
+function restorePosition(event) {
+  if (!restore || active.currentSrc !== expectedUrl || active.readyState < 1) return;
+  const state = restore;
+  const now = performance.now();
+  if (!state.deadline) {
+    state.deadline = now + 12000;
+    const poll = () => {
+      if (state !== restore || active.error) return;
+      if (performance.now() >= state.deadline) {
+        restore = null;
+        ready = true;
+        position = active.currentTime;
+        display();
+        return;
+      }
+      restorePosition();
+      if (state === restore) setTimeout(poll, 120);
+    };
+    setTimeout(poll, 120);
+  }
+  if (active.seeking) return;
+  const drift = active.currentTime - position;
+  const speed = Number(byId("rate").value);
+  if (drift >= -.025 && drift <= (active.paused ? .025 : Math.max(.6, speed))) {
+    if (!state.settledAt && position > .025 && event?.type !== "seeked" && active.readyState < 3) return;
+    state.settledAt ||= now;
+    if (now - state.settledAt < 380) return;
+    restore = null;
+    ready = true;
+    position = Math.min(clip.duration, active.currentTime);
+    active.playbackRate = speed;
+    display();
+    return;
+  }
+  state.settledAt = 0;
+  if (now - state.lastAttempt < 250) return;
+  state.lastAttempt = now;
+  active.currentTime = position;
+}
+for (const name of ["loadedmetadata", "loadeddata", "seeked", "canplay", "progress"]) {
+  active.addEventListener(name, restorePosition);
+}
 active.addEventListener("timeupdate", () => {
   if (!ready || active.currentSrc !== expectedUrl) return;
   if (playing && loopStart !== null && active.currentTime >= loopStart + loopLength) {
@@ -234,6 +275,7 @@ active.addEventListener("error", () => {
 function loadTrack() {
   revision++;
   ready = false;
+  restore = {lastAttempt: -Infinity, settledAt: 0};
   const track = clip.tracks[method.id];
   const url = "excerpt/" + method.id + (method.id === "raw" ? ".wav" : ".mp3");
   expectedUrl = new URL(url, document.baseURI).href;

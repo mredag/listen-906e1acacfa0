@@ -39,7 +39,9 @@ function trackFile(mix) {
 }
 
 function position() {
-  return loading ? loading.time : player.currentTime;
+  if (!loading) return player.currentTime;
+  const drift = player.currentTime - loading.time;
+  return !player.paused && loading.settledAt && drift >= 0 && drift < 2 ? player.currentTime : loading.time;
 }
 
 function showPosition(time) {
@@ -63,8 +65,14 @@ function setLoop(start) {
 function seek(time, resetLoop = true) {
   const target = Math.max(0, Math.min(time, recordingLength));
   if (resetLoop) setLoop(null);
-  if (loading) loading.time = target;
-  if (player.readyState >= HTMLMediaElement.HAVE_METADATA) player.currentTime = target;
+  if (loading) {
+    loading.time = target;
+    loading.settledAt = 0;
+    loading.lastAttempt = 0;
+    applyPending();
+  } else if (player.readyState >= HTMLMediaElement.HAVE_METADATA) {
+    player.currentTime = target;
+  }
   showPosition(target);
 }
 
@@ -76,7 +84,7 @@ function selectMix(mix) {
     url: new URL(file, document.baseURI).href,
   };
   activeMix = mix;
-  loading = state;
+  holdPosition(state);
   el("active-mix").textContent = tracks[mix];
   const download = el("download");
   const extension = mix === "raw" ? "wav" : "mp3";
@@ -136,20 +144,61 @@ Object.entries(tracks).forEach(([key, name], index) => {
   el(index < 4 ? "treatments" : "references").append(choice);
 });
 
-function applyPending() {
-  if (!loading || player.currentSrc !== loading.url || player.readyState < HTMLMediaElement.HAVE_METADATA) return;
-  const target = loading.time;
-  loading = null;
-  player.currentTime = target;
-  player.playbackRate = playbackSpeed;
-  showPosition(target);
+function holdPosition(state) {
+  loading = state;
+  const tick = () => {
+    if (state !== loading || player.error) return;
+    if (performance.now() > state.deadline) {
+      loading = null;
+      showPosition(player.currentTime);
+      return;
+    }
+    applyPending();
+    if (state === loading) setTimeout(tick, 120);
+  };
+  state.watch = tick;
 }
 
-player.addEventListener("loadedmetadata", applyPending);
+function applyPending(event) {
+  if (!loading || player.currentSrc !== loading.url || player.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  if (!loading.deadline) {
+    loading.deadline = performance.now() + 12000;
+    setTimeout(loading.watch, 120);
+  }
+  const target = loading.time;
+  if (player.seeking) return;
+  // WebKit can report the previous frame (often 0.01s) while a remote range
+  // request is still resolving. Carry the target through rapid mix changes.
+  if (event?.type === "seeked") loading.requestedSeek = false;
+  const drift = player.currentTime - target;
+  const now = performance.now();
+  if (drift >= -.025 && drift <= (player.paused ? .025 : Math.max(.6, playbackSpeed))) {
+    if (!loading.settledAt && target > .025 && event?.type !== "seeked" && player.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+    loading.settledAt ||= now;
+    if (now - loading.settledAt < 380) return;
+    loading = null;
+    player.playbackRate = playbackSpeed;
+    showPosition(player.currentTime);
+    return;
+  }
+  loading.settledAt = 0;
+  if (now - (loading.lastAttempt ?? -Infinity) < 250) return;
+  loading.lastAttempt = now;
+  loading.requestedSeek = true;
+  player.currentTime = target;
+}
+
+for (const name of ["loadedmetadata", "loadeddata", "seeked", "canplay", "progress"]) {
+  player.addEventListener(name, applyPending);
+}
 player.addEventListener("seeking", () => {
+  if (loading?.nativeControl && !loading.requestedSeek) loading = null;
   if (loading || loopStart === null) return;
   if (player.currentTime < loopStart - .02 || player.currentTime >= loopStart + loopLength) setLoop(null);
 });
+for (const name of ["pointerdown", "keydown"]) {
+  player.addEventListener(name, () => { if (loading) loading.nativeControl = true; });
+}
 player.addEventListener("ratechange", () => {
   if (loading) return;
   playbackSpeed = player.playbackRate;
@@ -198,6 +247,6 @@ el("speed").addEventListener("change", event => {
 
 const requested = Number(new URLSearchParams(location.search).get("t"));
 const initial = Number.isFinite(requested) ? Math.max(0, Math.min(requested, recordingLength)) : 0;
-loading = {time: initial, resume: false, url: new URL(trackFile(activeMix), document.baseURI).href};
+holdPosition({time: initial, resume: false, url: new URL(trackFile(activeMix), document.baseURI).href});
 showPosition(initial);
 applyPending();
