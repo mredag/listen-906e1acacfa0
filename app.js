@@ -1,6 +1,7 @@
 "use strict";
 
-const tracks = {
+const recording = window.listeningRecording || {};
+const tracks = recording.tracks || {
   room: "Room dialogue",
   rx: "RX quiet detail",
   backing: "Learned backing",
@@ -11,25 +12,63 @@ const tracks = {
   level: "Original at listening level",
   raw: "Original at recorded level",
 };
-const chapters = [
+const chapters = recording.chapters || [
   [0, 1, "10.07.19", "08:00:00"],
   [300.032, 2, "10.07.20", "08:04:58"],
   [600.064, 5, "10.07.21", "08:09:59"],
   [900.224, 3, "10.07.21 (1)", "08:14:59"],
   [1200.384, 4, "10.07.21 (2)", "08:19:58"],
-];
+].map(([start, number, alias, camera]) => ({
+  start, file: number + "-today.mp4", alias: "WhatsApp Video 2026-12-03 at " + alias + ".mp4", camera,
+}));
+const primaryMixes = recording.primaryMixes || ["room", "bc", "rx", "backing", "detail"];
+const mixNotes = {
+  room: "Brings room voices forward and lowers sustained tones.",
+  rx: "Keeps short sounds that can carry quiet consonants.",
+  backing: "Reduces background patterns learned from the recording.",
+  detail: "Keeps more room sound while reducing steady tones.",
+  bc: "Combines dialogue isolation with reduction of repeating background sounds.",
+  focus: "Uses two dialogue estimates to reduce music and room noise.",
+  vocals: "Lowers instruments while retaining voices, including singing.",
+  level: "The original mix with listening gain and peak protection.",
+  raw: "The original samples at their recorded volume.",
+};
 
 const el = id => document.getElementById(id);
 const player = el("audio");
-const recordingLength = 1500.544;
-const loopLength = 5;
+const recordingLength = recording.duration || 1500.544;
+let loopLength = 5;
 let activeMix = "room";
+let lastEnhanced = "room";
 let playbackSpeed = 1;
 let loopStart = null;
 let currentChapter = -1;
 let loading = null;
 let sourceRevision = 0;
 let triedPlaybackRecovery = false;
+let previewTime = null;
+let lastSave = 0;
+const storageKey = "dialogue-player:" + (recording.id || "2026-12-03");
+
+function readSaved() {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function savePosition(force = false) {
+  const now = performance.now();
+  if (!force && (player.paused || now - lastSave < 2000)) return;
+  lastSave = now;
+  const time = player.ended && !loading ? 0 : position();
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({time, mix: activeMix, speed: playbackSpeed, lastEnhanced}));
+  } catch {
+    // Playback also works in browsers that disable on-device storage.
+  }
+}
 
 function stamp(time) {
   const seconds = Math.floor(time);
@@ -43,24 +82,32 @@ function trackFile(mix) {
 function position() {
   if (!loading) return player.currentTime;
   const drift = player.currentTime - loading.time;
-  return !player.paused && loading.settledAt && drift >= 0 && drift < 2 ? player.currentTime : loading.time;
+  const confirmed = loading.settledAt && player.currentSrc === loading.url && !player.seeking;
+  return confirmed && drift >= 0 && drift < 2 ? player.currentTime : loading.time;
 }
 
 function showPosition(time) {
-  el("clock").textContent = stamp(time);
+  const displayed = Math.min(recordingLength, Math.max(0, previewTime ?? time));
+  el("clock").textContent = stamp(displayed);
+  const scrubber = el("scrubber");
+  if (scrubber) {
+    if (previewTime === null) scrubber.value = displayed;
+    scrubber.setAttribute("aria-valuetext", stamp(displayed) + " of " + stamp(recordingLength));
+    el("timeline")?.style.setProperty("--played", (displayed / recordingLength * 100) + "%");
+  }
   let index = 0;
-  while (index + 1 < chapters.length && time >= chapters[index + 1][0]) index++;
+  while (index + 1 < chapters.length && displayed >= chapters[index + 1].start) index++;
   if (currentChapter === index) return;
   if (currentChapter !== -1) el("chapters").children[currentChapter].firstChild.removeAttribute("aria-current");
   el("chapters").children[index].firstChild.setAttribute("aria-current", "true");
-  el("current-clip").textContent = chapters[index][1] + "-today.mp4";
+  el("current-clip").textContent = chapters[index].file;
   currentChapter = index;
 }
 
 function setLoop(start) {
   loopStart = start;
   el("loop").setAttribute("aria-pressed", String(start !== null));
-  el("loop").textContent = start === null ? "Loop 5 seconds" : "Stop looping";
+  el("loop").textContent = start === null ? "Loop " + loopLength + " seconds" : "Stop looping";
   el("status").textContent = start === null ? "" : "Looping " + stamp(start) + " to " + stamp(start + loopLength) + ".";
 }
 
@@ -72,6 +119,80 @@ function seek(time, resetLoop = true) {
   holdPosition({time: target, url: currentUrl, resume});
   applyPending();
   showPosition(target);
+  savePosition(true);
+}
+
+function syncPlayButton() {
+  const button = el("play-toggle");
+  if (!button) return;
+  const playing = !player.paused && !player.ended;
+  const label = playing ? "Pause" : "Play";
+  button.dataset.playing = String(playing);
+  button.setAttribute("aria-label", label);
+  button.setAttribute("aria-pressed", String(playing));
+  (button.querySelector("[data-play-label]") || button).textContent = label;
+}
+
+function bindVolumeControls() {
+  const range = el("volume");
+  const mute = el("mute-toggle");
+  if (!range || !mute) return;
+  let lastAudible = player.volume || 1;
+  function showDeviceVolume() {
+    range.hidden = true;
+    range.disabled = true;
+    el("volume-label").hidden = true;
+    el("volume-hint").hidden = false;
+  }
+  function setVolume(value) {
+    try {
+      player.volume = value;
+      if (Math.abs(player.volume - value) < .005) return;
+    } catch {
+      // Some mobile devices only accept physical volume controls.
+    }
+    showDeviceVolume();
+  }
+  function sync() {
+    if (player.volume > 0) lastAudible = player.volume;
+    const silent = player.muted || player.volume === 0;
+    const percent = Math.round(player.volume * 100);
+    range.value = percent;
+    range.setAttribute("aria-valuetext", percent + "%");
+    mute.setAttribute("aria-pressed", String(silent));
+  }
+  // Probe before playback so hardware-only devices get appropriate controls immediately.
+  const initial = player.volume;
+  setVolume(initial < .5 ? 1 : .25);
+  if (player.volume !== initial) setVolume(initial);
+  range.addEventListener("input", () => {
+    const value = range.valueAsNumber / 100;
+    setVolume(value);
+    if (!range.disabled && value > 0) player.muted = false;
+    sync();
+  });
+  mute.addEventListener("click", () => {
+    const silent = player.muted || player.volume === 0;
+    if (silent && player.volume === 0) setVolume(lastAudible);
+    player.muted = !silent;
+    if (player.muted !== !silent) showDeviceVolume();
+    sync();
+  });
+  player.addEventListener("volumechange", sync);
+  sync();
+}
+
+function syncMixControls() {
+  const radio = document.querySelector('input[name="mix"][value="' + activeMix + '"]');
+  if (radio) radio.checked = true;
+  if (el("mix-note")) el("mix-note").textContent = mixNotes[activeMix] || "";
+  const compare = el("compare-original");
+  if (!compare) return;
+  const original = activeMix === "level" || activeMix === "raw";
+  const action = original ? "Back to " + tracks[lastEnhanced] : "Compare original";
+  compare.setAttribute("aria-pressed", String(original));
+  compare.setAttribute("aria-label", action);
+  (compare.querySelector("[data-compare-label]") || compare).textContent = action;
 }
 
 function selectMix(mix, recover = false) {
@@ -86,6 +207,8 @@ function selectMix(mix, recover = false) {
   sourceRevision++;
   triedPlaybackRecovery = recover;
   activeMix = mix;
+  if (mix !== "raw" && mix !== "level") lastEnhanced = mix;
+  syncMixControls();
   holdPosition(state);
   el("active-mix").textContent = tracks[mix];
   const download = el("download");
@@ -106,9 +229,10 @@ function selectMix(mix, recover = false) {
       }
     });
   }
+  savePosition(true);
 }
 
-chapters.forEach(([start, clip, alias, camera]) => {
+chapters.forEach(({start, file, alias, camera}) => {
   const li = document.createElement("li");
   const button = document.createElement("button");
   button.type = "button";
@@ -120,10 +244,13 @@ chapters.forEach(([start, clip, alias, camera]) => {
   const names = document.createElement("span");
   names.className = "clip-names";
   const primary = document.createElement("strong");
-  primary.textContent = clip + "-today.mp4";
-  const secondary = document.createElement("small");
-  secondary.textContent = "WhatsApp Video 2026-12-03 at " + alias + ".mp4";
-  names.append(primary, secondary);
+  primary.textContent = file;
+  names.append(primary);
+  if (alias) {
+    const secondary = document.createElement("small");
+    secondary.textContent = alias;
+    names.append(secondary);
+  }
   const clock = document.createElement("span");
   clock.className = "camera";
   clock.textContent = "Camera " + camera;
@@ -133,7 +260,7 @@ chapters.forEach(([start, clip, alias, camera]) => {
   el("chapters").append(li);
 });
 
-Object.entries(tracks).forEach(([key, name], index) => {
+Object.entries(tracks).forEach(([key, name]) => {
   const choice = document.createElement("label");
   choice.className = "choice";
   const radio = document.createElement("input");
@@ -143,7 +270,7 @@ Object.entries(tracks).forEach(([key, name], index) => {
   radio.checked = key === activeMix;
   radio.addEventListener("change", () => selectMix(key));
   choice.append(radio, document.createTextNode(name));
-  el(index < 4 ? "treatments" : "references").append(choice);
+  el(primaryMixes.includes(key) ? "treatments" : "references").append(choice);
 });
 
 function holdPosition(state) {
@@ -168,8 +295,11 @@ function applyPending(event) {
     loading.deadline = performance.now() + 12000;
     setTimeout(loading.watch, 120);
   }
-  const target = loading.time;
   if (player.seeking) return;
+  // A pause during seek verification freezes the frame the listener reached.
+  // Retrying the original target here would rewind a fraction of the phrase.
+  if (player.paused && loading.settledAt) loading.time = position();
+  const target = loading.time;
   // WebKit can report the previous frame (often 0.01s) while a remote range
   // request is still resolving. Carry the target through rapid mix changes.
   if (event?.type === "seeked") loading.requestedSeek = false;
@@ -233,6 +363,7 @@ player.addEventListener("timeupdate", () => {
     return;
   }
   showPosition(player.currentTime);
+  savePosition();
 });
 player.addEventListener("ended", () => {
   if (loopStart === null) return;
@@ -254,15 +385,96 @@ el("loop").addEventListener("click", () => {
   setLoop(start);
   seek(start, false);
 });
-el("focus-jump").addEventListener("click", () => seek(787));
+el("focus-jump")?.addEventListener("click", () => seek(recording.focusStart ?? 787));
 el("speed").addEventListener("change", event => {
   playbackSpeed = Number(event.target.value);
   player.defaultPlaybackRate = playbackSpeed;
   player.playbackRate = playbackSpeed;
+  savePosition(true);
 });
 
-const requested = Number(new URLSearchParams(location.search).get("t"));
-const initial = Number.isFinite(requested) ? Math.max(0, Math.min(requested, recordingLength)) : 0;
+const scrubber = el("scrubber");
+if (scrubber) {
+  scrubber.min = 0;
+  scrubber.max = recordingLength;
+  scrubber.step = .1;
+  scrubber.addEventListener("input", () => {
+    previewTime = scrubber.valueAsNumber;
+    showPosition(previewTime);
+  });
+  scrubber.addEventListener("change", () => {
+    const target = scrubber.valueAsNumber;
+    previewTime = null;
+    seek(target);
+  });
+  scrubber.addEventListener("pointercancel", () => {
+    previewTime = null;
+    showPosition(position());
+  });
+  scrubber.addEventListener("keydown", event => {
+    const direction = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    previewTime = null;
+    seek(position() + direction * (event.shiftKey ? 5 : 1));
+  });
+}
+el("skip-back")?.addEventListener("click", () => seek(position() - 5));
+el("skip-ahead")?.addEventListener("click", () => seek(position() + 5));
+el("compare-original")?.addEventListener("click", () => {
+  selectMix(activeMix === "raw" || activeMix === "level" ? lastEnhanced : "level");
+});
+el("loop-duration")?.addEventListener("change", event => {
+  loopLength = Number(event.target.value);
+  if (loopStart === null) setLoop(null);
+  else {
+    setLoop(Math.min(loopStart, recordingLength - loopLength));
+    seek(loopStart, false);
+  }
+});
+el("play-toggle")?.addEventListener("click", () => {
+  if (!player.paused && !player.ended) {
+    if (loading) loading.resume = false;
+    player.pause();
+    return;
+  }
+  if (player.ended || position() >= recordingLength - .02) seek(loopStart ?? 0, false);
+  if (loading) loading.resume = true;
+  player.play().catch(error => {
+    if (error.name === "AbortError") return;
+    if (loading) loading.resume = false;
+    syncPlayButton();
+    el("status").textContent = "Press Play to continue.";
+  });
+});
+for (const event of ["play", "pause", "ended", "emptied"]) player.addEventListener(event, syncPlayButton);
+player.addEventListener("pause", () => savePosition(true));
+window.addEventListener("pagehide", () => savePosition(true));
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") savePosition(true);
+});
+
+const saved = readSaved();
+const requested = new URLSearchParams(location.search).get("t");
+const linkedTime = requested !== null && requested.trim() !== "" && Number.isFinite(Number(requested));
+const savedTime = Number.isFinite(saved.time) ? saved.time : 0;
+const initial = Math.max(0, Math.min(recordingLength, linkedTime ? Number(requested) : savedTime));
+const savedMix = Object.hasOwn(tracks, saved.mix) ? saved.mix : activeMix;
+if (Object.hasOwn(tracks, saved.lastEnhanced) && !["raw", "level"].includes(saved.lastEnhanced)) {
+  lastEnhanced = saved.lastEnhanced;
+}
+if ([...el("speed").options].some(option => Number(option.value) === saved.speed)) {
+  playbackSpeed = saved.speed;
+  el("speed").value = String(saved.speed);
+  player.defaultPlaybackRate = saved.speed;
+  player.playbackRate = saved.speed;
+}
 holdPosition({time: initial, resume: false, url: new URL(trackFile(activeMix), document.baseURI).href});
 showPosition(initial);
+if (savedMix !== activeMix) selectMix(savedMix);
+syncMixControls();
+syncPlayButton();
+bindVolumeControls();
+if (el("total-time")) el("total-time").textContent = stamp(recordingLength);
 applyPending();
+document.documentElement.classList.add("enhanced");

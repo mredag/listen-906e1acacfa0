@@ -4,57 +4,91 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#214338">
+  <meta name="theme-color" content="#1b302a">
   <title>Dialogue recordings · 3 December 2026</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="app.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script defer src="app.js?v=4"></script>
 </head>
 <body>
   <main>
-    <header>
-      <p class="date"><time datetime="2026-12-03">3 December 2026</time><span aria-hidden="true">/</span>25 min</p>
-      <h1>Dialogue recordings</h1>
-      <p>Play the full recording and switch mixes at the same moment.</p>
+    <header class="masthead">
+      <div>
+        <p class="date"><time datetime="2026-12-03">3 December 2026</time></p>
+        <h1>Dialogue recordings</h1>
+      </div>
+      <a class="chapter-link enhanced-only" href="#chapter-title">Recording order <span aria-hidden="true">↓</span></a>
     </header>
     <div class="layout">
       <div class="play-column">
         <section class="player" aria-label="Recording player">
           <div class="player-heading">
-            <div><p id="current-clip">1-today.mp4</p><h2 id="active-mix">Room dialogue</h2></div>
-            <output id="clock" aria-live="off" aria-label="Position in recording">0:00</output>
+            <div>
+              <p id="current-clip">1-today.mp4</p>
+              <h2 id="active-mix">Room dialogue</h2>
+            </div>
+            <a id="download" href="audio/room.mp3" download="Room dialogue.mp3">Download this MP3</a>
           </div>
-          <audio id="audio" controls playsinline preload="metadata" aria-label="Full dialogue recording" src="audio/room.mp3">Your browser cannot play the audio here. Use the download link below.</audio>
-          <div class="transport">
-            <button id="loop" type="button" aria-pressed="false">Loop 5 seconds</button>
-            <label for="speed">Speed
-              <select id="speed">
-                <option value="0.75">0.75×</option>
-                <option value="0.9">0.9×</option>
-                <option value="1" selected>1×</option>
-                <option value="1.25">1.25×</option>
-              </select>
-            </label>
+          <p id="mix-note" class="mix-note enhanced-only"></p>
+          <audio id="audio" controls playsinline preload="metadata" aria-label="Full dialogue recording" src="audio/room.mp3">Use the download link above to play the audio.</audio>
+          <div class="enhanced-only">
+            <div id="timeline" class="timeline">
+              <div class="wave" aria-hidden="true">
+                <img src="waveform.svg?v=4" alt="" draggable="false">
+                <img class="played-wave" src="waveform.svg?v=4" alt="" draggable="false">
+              </div>
+              <span class="playhead" aria-hidden="true"></span>
+              <input id="scrubber" type="range" min="0" max="1500.544" step="0.1" value="0" aria-label="Seek in recording">
+            </div>
+            <div class="readout">
+              <output id="clock" aria-live="off" aria-label="Position in recording">0:00</output>
+              <span id="total-time" aria-label="Total duration">25:00</span>
+            </div>
+            <div class="transport">
+              <button id="play-toggle" type="button" aria-pressed="false">Play</button>
+              <button id="skip-back" type="button" aria-label="Back five seconds">−5 s</button>
+              <button id="skip-ahead" type="button" aria-label="Forward five seconds">+5 s</button>
+            </div>
+            <div class="tools">
+              <div class="loop-tools">
+                <button id="loop" type="button" aria-pressed="false">Loop 5 seconds</button>
+                <select id="loop-duration" aria-label="Phrase loop duration">
+                  <option value="3">3 s</option><option value="5" selected>5 s</option><option value="10">10 s</option>
+                </select>
+              </div>
+              <label class="speed" for="speed">Speed
+                <select id="speed">
+                  <option value="0.75">0.75×</option><option value="0.9">0.9×</option>
+                  <option value="1" selected>1×</option><option value="1.25">1.25×</option>
+                </select>
+              </label>
+              <div class="volume-tools">
+                <button id="mute-toggle" type="button" aria-pressed="false">Mute</button>
+                <label id="volume-label" for="volume">Volume</label>
+                <input id="volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%">
+                <span id="volume-hint" hidden>Use your device volume buttons.</span>
+              </div>
+            </div>
+            <button id="compare-original" type="button" aria-pressed="false">Compare with original</button>
+            <p id="status" role="status" aria-live="polite"></p>
           </div>
-          <p id="status" role="status" aria-live="polite"></p>
-          <a id="download" href="audio/room.mp3" download="Room dialogue.mp3">Download this MP3</a>
         </section>
-        <div class="excerpt">
-          <button id="focus-jump" type="button">Jump to 13:07</button>
+        <section class="excerpt enhanced-only" aria-label="Focused excerpt">
           <a href="focus.html">Compare just 13:07–14:15 <span aria-hidden="true">↗</span></a>
-        </div>
+          <button id="focus-jump" type="button">Jump to 13:07</button>
+        </section>
       </div>
-      <section class="mixes" aria-labelledby="mix-title">
+      <section class="mixes enhanced-only" aria-labelledby="mix-title">
         <h2 id="mix-title">Choose a mix</h2>
         <fieldset><legend>Dialogue treatments</legend><div id="treatments" class="choices"></div></fieldset>
         <fieldset><legend>Earlier mixes and originals</legend><div id="references" class="choices"></div></fieldset>
       </section>
     </div>
-    <section class="chapters" aria-labelledby="chapter-title">
+    <section class="chapters enhanced-only" aria-labelledby="chapter-title">
       <h2 id="chapter-title">Recording order</h2>
-      <p>The two filename sets contain identical recordings. Each row jumps to that clip in camera order.</p>
+      <p>Tap a clip to jump there. Each row shows both filenames for the same recording.</p>
       <ol id="chapters"></ol>
     </section>
-    <noscript>Enable JavaScript to switch mixes and jump between clips. You can play the Room dialogue version above.</noscript>
+    <noscript>Play Room dialogue with the audio controls. Enable JavaScript to compare mixes.</noscript>
   </main>
 </body>
 </html>

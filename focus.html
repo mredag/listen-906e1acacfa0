@@ -69,7 +69,7 @@ button:focus-visible, select:focus-visible, .download:focus-visible, .choice:foc
   <header>
     <p style="margin-bottom:1rem"><a href="index.html?t=787" style="color:var(--green)">← Back to the full recording at 13:07</a></p>
     <h1>Dialogue, 13:07–14:15</h1>
-    <p>Switch versions at the same word. Use a five-second loop to compare a quiet phrase.</p>
+    <p>Loop a quiet phrase and switch to the original at the same word.</p>
   </header>
   <fieldset id="sources"><legend>Jump to a time in the merged recording</legend><div class="sources" id="clips"></div></fieldset>
   <div class="grid">
@@ -90,7 +90,11 @@ button:focus-visible, select:focus-visible, .download:focus-visible, .choice:foc
           <button id="forward" type="button" aria-label="Forward five seconds">+5 s</button>
           <label class="speed">Speed <select id="rate"><option value=".75">0.75×</option><option value=".9">0.9×</option><option value="1" selected>1×</option><option value="1.15">1.15×</option></select></label>
         </div>
-        <div class="tools"><button id="loop" type="button" aria-pressed="false">Loop next 5 s</button></div>
+        <div class="tools">
+          <button id="compare-original" type="button">Compare with original</button>
+          <button id="loop" type="button" aria-pressed="false">Loop phrase</button>
+          <label>Length <select id="loop-length" aria-label="Phrase loop length"><option value="3">3 s</option><option value="5" selected>5 s</option><option value="10">10 s</option></select></label>
+        </div>
         <p id="loopstate" role="status" class="notes"></p>
         <div class="foot"><a id="save" class="download" download>Save excerpt</a><small>Merged recording time</small></div>
         <p id="error" role="alert" class="notes"></p>
@@ -123,7 +127,8 @@ let ready = false;
 let loopStart = null;
 let currentChapter = null;
 const chapterButtons = new Map();
-const loopLength = 5;
+let loopLength = 5;
+let lastTreatment = method;
 
 function stamp(seconds) {
   const ticks = Math.round(seconds * 10);
@@ -175,7 +180,7 @@ function syncPlay() {
 function setLoop(start) {
   loopStart = start;
   byId("loop").setAttribute("aria-pressed", String(start !== null));
-  byId("loop").textContent = start === null ? "Loop next 5 s" : "Stop looping";
+  byId("loop").textContent = start === null ? "Loop phrase" : "Stop looping";
   byId("loopstate").textContent = start === null ? "" : "Looping " + stamp(clip.start + start) + " to " + stamp(clip.start + start + loopLength) + ".";
   draw();
 }
@@ -338,8 +343,23 @@ clip.chapters.forEach(chapter => {
 versions.forEach(item => makeChoice(item, "version", item.reference ? "originals" : "mixes", item === method, () => {
   if (ready) position = Math.min(clip.duration, active.currentTime);
   method = item;
+  if (item.id !== "level" && item.id !== "raw") lastTreatment = item;
+  byId("compare-original").textContent = item.id === "level" || item.id === "raw"
+    ? "Return to " + lastTreatment.title
+    : "Compare with original";
   loadTrack();
 }));
+byId("compare-original").onclick = () => {
+  const id = method.id === "level" || method.id === "raw" ? lastTreatment.id : "level";
+  document.querySelector('input[name="version"][value="' + id + '"]').click();
+};
+byId("loop-length").onchange = event => {
+  loopLength = Number(event.target.value);
+  if (loopStart !== null) {
+    setLoop(Math.min(loopStart, clip.duration - loopLength));
+    seek(loopStart);
+  }
+};
 byId("play").onclick = () => {
   byId("error").textContent = "";
   playing = !playing;
